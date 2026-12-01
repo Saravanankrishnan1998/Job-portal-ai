@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Angular No-Login Auto-Apply Chatbot</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; background: #0b1120; color: #e2e8f0; margin: 0; padding: 20px; }
+    .wrap { max-width: 960px; margin: 0 auto; display: grid; gap: 16px; }
+    .card { background: #1e293b; border-radius: 12px; padding: 16px; border: 1px solid #334155; }
+    h2, h3 { margin: 0 0 12px; color: #38bdf8; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+    input[type="text"], input[type="email"] { width: 100%; padding: 9px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; }
+    button { padding: 9px 14px; border: none; border-radius: 8px; background: #38bdf8; color: #0f172a; font-weight: 600; cursor: pointer; }
+    button.sec { background: #334155; color: #f8fafc; }
+    button.danger { background: #ef4444; color: #fff; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+    .chat { height: 220px; overflow-y: auto; background: #0f172a; padding: 12px; border-radius: 8px; margin-bottom: 10px; }
+    .msg { padding: 8px 12px; border-radius: 8px; margin-bottom: 8px; max-width: 85%; font-size: 14px; }
+    .user { background: #2563eb; margin-left: auto; }
+    .bot { background: #334155; }
+    .logs { height: 150px; overflow-y: auto; background: #020617; color: #4ade80; font-family: monospace; font-size: 12px; padding: 10px; border-radius: 8px; white-space: pre-wrap; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #334155; }
+    a { color: #38bdf8; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h2>1. Resume & Auto-Fill Details (No Login Needed)</h2>
+      <div class="row" style="margin-top:0; margin-bottom:12px;">
+        <input type="file" id="resumeFile" accept=".pdf" />
+        <button onclick="uploadResume()">Upload & Parse PDF</button>
+      </div>
+      <div class="grid">
+        <input id="first_name" type="text" placeholder="First Name" value="K." />
+        <input id="last_name" type="text" placeholder="Last Name" value="Saravanakumar" />
+        <input id="email" type="email" placeholder="Email (Required)" />
+        <input id="phone" type="text" placeholder="Phone Number" />
+        <input id="role" type="text" placeholder="Target Role" value="Angular Developer" />
+        <input id="location" type="text" placeholder="Location" value="Chennai, India" />
+        <input id="linkedin" type="text" placeholder="LinkedIn URL (Optional)" />
+        <input id="github" type="text" placeholder="GitHub URL (Optional)" />
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="auto_submit" checked /> Auto-Submit Forms (uncheck for Dry-Run test)</label>
+        <button class="sec" onclick="saveProfile()">Save Details</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>2. Auto-Apply Chatbot</h3>
+      <div class="chat" id="chatBox">
+        <div class="msg bot">Upload your resume PDF, verify your email above, then click <b>Start Auto-Apply</b>. I will search Greenhouse & Lever for Angular Developer roles and apply directly.</div>
+      </div>
+      <div class="row">
+        <input id="chatInput" type="text" style="flex:1" placeholder="Type 'start apply', 'search only', 'status', or 'stop'..." onkeydown="if(event.key==='Enter') sendChat()" />
+        <button onclick="sendChat()">Send</button>
+        <button onclick="quick('start apply')">Start Auto-Apply</button>
+        <button class="sec" onclick="quick('search only')">Search Only</button>
+        <button class="danger" onclick="quick('stop')">Stop</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>3. Live Bot Logs & Applied Jobs</h3>
+      <div class="logs" id="logBox">Idle...</div>
+      <div style="margin-top:12px; overflow-x:auto;">
+        <table>
+          <thead><tr><th>Time</th><th>Portal</th><th>Role</th><th>Status</th></tr></thead>
+          <tbody id="jobsBody"><tr><td colspan="4">No jobs processed yet.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function addMsg(html, cls) {
+      const box = document.getElementById("chatBox");
+      const d = document.createElement("div");
+      d.className = "msg " + cls;
+      d.innerHTML = html;
+      box.appendChild(d);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function uploadResume() {
+      const f = document.getElementById("resumeFile").files[0];
+      if (!f) return alert("Choose a PDF resume first.");
+      const fd = new FormData();
+      fd.append("file", f);
+      const res = await fetch("/api/upload-resume", { method: "POST", body: fd });
+      const data = await res.json();
+      const p = data.profile;
+      if (p.email) document.getElementById("email").value = p.email;
+      if (p.phone) document.getElementById("phone").value = p.phone;
+      if (p.linkedin) document.getElementById("linkedin").value = p.linkedin;
+      if (p.github) document.getElementById("github").value = p.github;
+      addMsg(`Resume uploaded & parsed. Detected skills: <b>${p.skills.join(", ")}</b>`, "bot");
+    }
+
+    async function saveProfile() {
+      const payload = {
+        first_name: document.getElementById("first_name").value,
+        last_name: document.getElementById("last_name").value,
+        email: document.getElementById("email").value,
+        phone: document.getElementById("phone").value,
+        role: document.getElementById("role").value,
+        location: document.getElementById("location").value,
+        linkedin: document.getElementById("linkedin").value,
+        github: document.getElementById("github").value,
+        auto_submit: document.getElementById("auto_submit").checked,
+      };
+      await fetch("/api/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      addMsg("Profile details saved.", "bot");
+    }
+
+    function quick(cmd) {
+      document.getElementById("chatInput").value = cmd;
+      sendChat();
+    }
+
+    async function sendChat() {
+      const inp = document.getElementById("chatInput");
+      const text = inp.value.trim();
+      if (!text) return;
+      await saveProfile();
+      addMsg(text, "user");
+      inp.value = "";
+      const res = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: text }),
+      });
+      const data = await res.json();
+      addMsg(data.reply, "bot");
+    }
+
+    setInterval(async () => {
+      const res = await fetch("/api/state");
+      const data = await res.json();
+      if (data.logs.length) {
+        document.getElementById("logBox").innerText = data.logs.join("\n");
+      }
+      if (data.jobs.length) {
+        document.getElementById("jobsBody").innerHTML = data.jobs.map(j =>
+          `<tr><td>${j.timestamp}</td><td>${j.portal}</td><td><a href="${j.url}" target="_blank">${j.title}</a></td><td>${j.status}</td></tr>`
+        ).join("");
+      }
+    }, 3000);
+  </script>
+</body>
+</html>
